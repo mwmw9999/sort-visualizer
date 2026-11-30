@@ -105,6 +105,38 @@ const ALGORITHMS = [
       yield* sort(0, a.length - 1);
     },
   },
+  {
+    name: "힙 정렬", complexity: "O(n log n)", heap: true,
+    *run(a) {
+      function* siftDown(root, size) {
+        while (2 * root + 1 < size) {
+          const left = 2 * root + 1, right = left + 1;
+          let largest = root;
+          yield { type: "compare", i: largest, j: left };
+          if (a[left] > a[largest]) largest = left;
+          if (right < size) {
+            yield { type: "compare", i: largest, j: right };
+            if (a[right] > a[largest]) largest = right;
+          }
+          if (largest === root) break;
+          [a[root], a[largest]] = [a[largest], a[root]];
+          yield { type: "swap", i: root, j: largest };
+          root = largest;
+        }
+      }
+
+      for (let root = Math.floor(a.length / 2) - 1; root >= 0; root--) {
+        yield* siftDown(root, a.length);
+      }
+      for (let end = a.length - 1; end > 0; end--) {
+        [a[0], a[end]] = [a[end], a[0]];
+        yield { type: "swap", i: 0, j: end };
+        yield { type: "sorted", i: end };
+        yield* siftDown(0, end);
+      }
+      if (a.length > 0) yield { type: "sorted", i: 0 };
+    },
+  },
 ];
 
 // Speed slider maps to steps per second on an exponential scale (≈2 to ≈2000).
