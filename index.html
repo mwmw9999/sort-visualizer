@@ -1,0 +1,356 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>정렬 알고리즘 동시 비교 시각화</title>
+<style>
+  :root {
+    --bg: #0f172a; --panel: #1e293b; --text: #e2e8f0; --muted: #94a3b8;
+    --bar: #60a5fa; --compare: #facc15; --swap: #f87171; --done: #4ade80;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: system-ui, "Segoe UI", "Malgun Gothic", sans-serif; background: var(--bg); color: var(--text); }
+  header { padding: 16px 24px; display: flex; flex-wrap: wrap; gap: 16px; align-items: center; justify-content: space-between; }
+  h1 { font-size: 1.3rem; margin: 0; }
+  .controls { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
+  .controls label { font-size: 0.9rem; color: var(--muted); display: flex; gap: 6px; align-items: center; }
+  button { background: #3b82f6; color: white; border: 0; border-radius: 6px; padding: 8px 14px; font-size: 0.9rem; cursor: pointer; }
+  button:hover { background: #2563eb; }
+  button:disabled { background: #475569; cursor: not-allowed; }
+  select { background: var(--panel); color: var(--text); border: 1px solid #334155; border-radius: 6px; padding: 6px; }
+  .legend { display: flex; gap: 14px; font-size: 0.8rem; color: var(--muted); padding: 0 24px 8px; }
+  .legend span::before { content: ""; display: inline-block; width: 10px; height: 10px; margin-right: 5px; border-radius: 2px; background: var(--c); }
+  main { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 12px; padding: 8px 24px 24px; }
+  @media (max-width: 1100px) { main { grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); } }
+  .panel { background: var(--panel); border-radius: 10px; padding: 12px; display: flex; flex-direction: column; gap: 8px; border: 2px solid transparent; transition: border-color .3s; }
+  .panel.finished { border-color: var(--done); }
+  .panel h2 { margin: 0; font-size: 1rem; display: flex; justify-content: space-between; align-items: center; }
+  .rank { font-size: 0.8rem; background: var(--done); color: #052e16; border-radius: 999px; padding: 2px 8px; visibility: hidden; }
+  .panel.finished .rank { visibility: visible; }
+  canvas { width: 100%; height: 300px; background: #0b1220; border-radius: 6px; display: block; }
+  .stats { display: grid; grid-template-columns: 1fr auto; font-size: 0.85rem; row-gap: 2px; }
+  .stats .label { color: var(--muted); }
+  .stats .value { font-variant-numeric: tabular-nums; font-weight: 600; text-align: right; }
+  .stats .cmp { color: var(--compare); font-size: 1.1rem; }
+  .complexity { font-size: 0.75rem; color: var(--muted); }
+</style>
+</head>
+<body>
+<header>
+  <h1>정렬 알고리즘 동시 비교</h1>
+  <div class="controls">
+    <label>배열 크기
+      <select id="size">
+        <option>20</option><option>40</option><option selected>60</option><option>100</option><option>150</option>
+      </select>
+    </label>
+    <label>초기 상태
+      <select id="pattern">
+        <option value="random" selected>무작위</option>
+        <option value="nearly">거의 정렬됨</option>
+        <option value="reversed">역순</option>
+        <option value="few">중복 많음</option>
+      </select>
+    </label>
+    <label>속도
+      <input type="range" id="speed" min="1" max="100" value="50" />
+    </label>
+    <button id="shuffle">새 배열</button>
+    <button id="start">시작</button>
+    <button id="step">한 단계</button>
+  </div>
+</header>
+<div class="legend">
+  <span style="--c: var(--compare)">비교 중</span>
+  <span style="--c: var(--swap)">교환/쓰기</span>
+  <span style="--c: var(--done)">정렬 완료</span>
+</div>
+<main id="panels"></main>
+
+<script>
+// Each algorithm is a generator that mutates `a` and yields one event per comparison or write.
+// The `cmp` helper yields a compare event and returns a < b result.
+const ALGORITHMS = [
+  {
+    name: "버블 정렬", complexity: "O(n²)",
+    *run(a) {
+      const n = a.length;
+      for (let i = 0; i < n - 1; i++) {
+        let swapped = false;
+        for (let j = 0; j < n - 1 - i; j++) {
+          yield { type: "compare", i: j, j: j + 1 };
+          if (a[j] > a[j + 1]) {
+            [a[j], a[j + 1]] = [a[j + 1], a[j]];
+            yield { type: "swap", i: j, j: j + 1 };
+            swapped = true;
+          }
+        }
+        yield { type: "sorted", i: n - 1 - i };
+        if (!swapped) break;
+      }
+    },
+  },
+  {
+    name: "선택 정렬", complexity: "O(n²)",
+    *run(a) {
+      const n = a.length;
+      for (let i = 0; i < n - 1; i++) {
+        let min = i;
+        for (let j = i + 1; j < n; j++) {
+          yield { type: "compare", i: min, j };
+          if (a[j] < a[min]) min = j;
+        }
+        if (min !== i) {
+          [a[i], a[min]] = [a[min], a[i]];
+          yield { type: "swap", i, j: min };
+        }
+        yield { type: "sorted", i };
+      }
+    },
+  },
+  {
+    name: "삽입 정렬", complexity: "O(n²)",
+    *run(a) {
+      for (let i = 1; i < a.length; i++) {
+        let j = i;
+        while (j > 0) {
+          yield { type: "compare", i: j - 1, j };
+          if (a[j - 1] <= a[j]) break;
+          [a[j - 1], a[j]] = [a[j], a[j - 1]];
+          yield { type: "swap", i: j - 1, j };
+          j--;
+        }
+      }
+    },
+  },
+  {
+    name: "병합 정렬", complexity: "O(n log n)",
+    *run(a) {
+      function* sort(lo, hi) {
+        if (hi - lo < 1) return;
+        const mid = (lo + hi) >> 1;
+        yield* sort(lo, mid);
+        yield* sort(mid + 1, hi);
+        const left = a.slice(lo, mid + 1), right = a.slice(mid + 1, hi + 1);
+        let i = 0, j = 0, k = lo;
+        while (i < left.length && j < right.length) {
+          yield { type: "compare", i: lo + i, j: mid + 1 + j };
+          a[k] = left[i] <= right[j] ? left[i++] : right[j++];
+          yield { type: "write", i: k };
+          k++;
+        }
+        while (i < left.length) { a[k] = left[i++]; yield { type: "write", i: k++ }; }
+        while (j < right.length) { a[k] = right[j++]; yield { type: "write", i: k++ }; }
+      }
+      yield* sort(0, a.length - 1);
+    },
+  },
+  {
+    name: "퀵 정렬", complexity: "평균 O(n log n)",
+    *run(a) {
+      function* sort(lo, hi) {
+        if (lo > hi) return;
+        if (lo === hi) { yield { type: "sorted", i: lo }; return; }
+        // Median-of-three pivot avoids worst case on sorted/reversed input.
+        const mid = (lo + hi) >> 1;
+        const m = [lo, mid, hi].sort((x, y) => a[x] - a[y])[1];
+        [a[m], a[hi]] = [a[hi], a[m]];
+        yield { type: "swap", i: m, j: hi };
+        const pivot = a[hi];
+        let p = lo;
+        for (let j = lo; j < hi; j++) {
+          yield { type: "compare", i: j, j: hi };
+          if (a[j] < pivot) {
+            [a[p], a[j]] = [a[j], a[p]];
+            yield { type: "swap", i: p, j };
+            p++;
+          }
+        }
+        [a[p], a[hi]] = [a[hi], a[p]];
+        yield { type: "swap", i: p, j: hi };
+        yield { type: "sorted", i: p };
+        yield* sort(lo, p - 1);
+        yield* sort(p + 1, hi);
+      }
+      yield* sort(0, a.length - 1);
+    },
+  },
+];
+
+const $ = (id) => document.getElementById(id);
+const panelsEl = $("panels");
+let runners = [];
+let baseArray = [];
+let running = false;
+let finishCount = 0;
+let rafId = null;
+let lastTime = 0;
+let accumulator = 0;
+
+function makeArray(n, pattern) {
+  let arr = Array.from({ length: n }, (_, i) => i + 1);
+  if (pattern === "few") arr = arr.map(() => 1 + Math.floor(Math.random() * 5) * (n / 5));
+  if (pattern === "reversed") return arr.reverse();
+  for (let i = n - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [arr[i], arr[j]] = [arr[j], arr[i]];
+  }
+  if (pattern === "nearly") {
+    arr.sort((x, y) => x - y);
+    for (let k = 0; k < Math.max(1, n / 15); k++) {
+      const i = Math.floor(Math.random() * n), j = Math.floor(Math.random() * n);
+      [arr[i], arr[j]] = [arr[j], arr[i]];
+    }
+  }
+  return arr;
+}
+
+function buildPanels() {
+  panelsEl.innerHTML = "";
+  runners = ALGORITHMS.map((algo) => {
+    const panel = document.createElement("div");
+    panel.className = "panel";
+    panel.innerHTML = `
+      <h2>${algo.name}<span class="rank"></span></h2>
+      <div class="complexity">${algo.complexity}</div>
+      <canvas></canvas>
+      <div class="stats">
+        <span class="label">비교 횟수</span><span class="value cmp">0</span>
+        <span class="label">교환/쓰기</span><span class="value writes">0</span>
+      </div>`;
+    panelsEl.appendChild(panel);
+    return { algo, panel, canvas: panel.querySelector("canvas"),
+      cmpEl: panel.querySelector(".cmp"), writesEl: panel.querySelector(".writes"),
+      rankEl: panel.querySelector(".rank") };
+  });
+}
+
+function reset() {
+  stop();
+  baseArray = makeArray(+$("size").value, $("pattern").value);
+  finishCount = 0;
+  for (const r of runners) {
+    r.arr = baseArray.slice();
+    r.gen = r.algo.run(r.arr);
+    r.comparisons = 0;
+    r.writes = 0;
+    r.done = false;
+    r.highlight = null;
+    r.sorted = new Set();
+    r.panel.classList.remove("finished");
+    draw(r);
+  }
+  $("start").textContent = "시작";
+  $("start").disabled = false;
+  $("step").disabled = false;
+}
+
+function advance(r) {
+  if (r.done) return;
+  const { value, done } = r.gen.next();
+  if (done) {
+    r.done = true;
+    r.highlight = null;
+    r.rankEl.textContent = `${++finishCount}위`;
+    r.panel.classList.add("finished");
+    return;
+  }
+  if (value.type === "compare") r.comparisons++;
+  else if (value.type === "swap") r.writes++;
+  else if (value.type === "write") r.writes++;
+  else if (value.type === "sorted") { r.sorted.add(value.i); return advance(r); }
+  r.highlight = value;
+}
+
+function stepAll() {
+  for (const r of runners) advance(r);
+  for (const r of runners) draw(r);
+  if (runners.every((r) => r.done)) finish();
+}
+
+function finish() {
+  stop();
+  $("start").textContent = "완료";
+  $("start").disabled = true;
+  $("step").disabled = true;
+}
+
+function draw(r) {
+  const c = r.canvas;
+  const dpr = window.devicePixelRatio || 1;
+  const w = c.clientWidth, h = c.clientHeight;
+  if (c.width !== w * dpr || c.height !== h * dpr) { c.width = w * dpr; c.height = h * dpr; }
+  const ctx = c.getContext("2d");
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.clearRect(0, 0, w, h);
+  const n = r.arr.length;
+  const max = Math.max(...baseArray);
+  const bw = w / n;
+  const gap = bw > 4 ? 1 : 0;
+  const css = getComputedStyle(document.documentElement);
+  const colors = {
+    bar: css.getPropertyValue("--bar"), compare: css.getPropertyValue("--compare"),
+    swap: css.getPropertyValue("--swap"), done: css.getPropertyValue("--done"),
+  };
+  const hl = r.highlight;
+  for (let i = 0; i < n; i++) {
+    let color = r.done || r.sorted.has(i) ? colors.done : colors.bar;
+    if (hl && (hl.i === i || hl.j === i)) color = hl.type === "compare" ? colors.compare : colors.swap;
+    const bh = (r.arr[i] / max) * (h - 4);
+    ctx.fillStyle = color;
+    ctx.fillRect(i * bw, h - bh, bw - gap, bh);
+  }
+  r.cmpEl.textContent = r.comparisons.toLocaleString();
+  r.writesEl.textContent = r.writes.toLocaleString();
+}
+
+// Speed slider maps to steps per second on an exponential scale (≈2 to ≈2000).
+function stepsPerSecond() {
+  const s = +$("speed").value;
+  return 2 * Math.pow(1000, (s - 1) / 99);
+}
+
+function loop(t) {
+  if (!running) return;
+  const dt = lastTime ? t - lastTime : 0;
+  lastTime = t;
+  accumulator += (dt / 1000) * stepsPerSecond();
+  let steps = Math.min(Math.floor(accumulator), 500);
+  accumulator -= Math.floor(accumulator);
+  while (steps-- > 0 && running) {
+    for (const r of runners) advance(r);
+    if (runners.every((r) => r.done)) break;
+  }
+  for (const r of runners) draw(r);
+  if (runners.every((r) => r.done)) return finish();
+  rafId = requestAnimationFrame(loop);
+}
+
+function start() {
+  running = true;
+  lastTime = 0;
+  accumulator = 1;
+  $("start").textContent = "일시정지";
+  rafId = requestAnimationFrame(loop);
+}
+
+function stop() {
+  running = false;
+  if (rafId) cancelAnimationFrame(rafId);
+  rafId = null;
+  $("start").textContent = "계속";
+}
+
+$("start").addEventListener("click", () => (running ? stop() : start()));
+$("step").addEventListener("click", () => { if (!running) stepAll(); });
+$("shuffle").addEventListener("click", reset);
+$("size").addEventListener("change", reset);
+$("pattern").addEventListener("change", reset);
+window.addEventListener("resize", () => runners.forEach(draw));
+
+buildPanels();
+reset();
+</script>
+</body>
+</html>
