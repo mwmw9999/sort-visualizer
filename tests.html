@@ -83,6 +83,30 @@ for (const algo of ALGORITHMS) {
   });
 }
 
+test("힙 정렬: 최대 힙 구성과 최댓값 이동을 단계별로 표시", () => {
+  const algo = ALGORITHMS.find((algo) => algo.name === "힙 정렬");
+  assert(algo, "힙 정렬이 목록에 없음");
+  const a = [1, 2, 3];
+  const gen = algo.run(a);
+  for (const [type, i, j, expected] of [
+    ["compare", 0, 1, "1,2,3"],
+    ["compare", 1, 2, "1,2,3"],
+    ["swap", 0, 2, "3,2,1"],
+    ["swap", 0, 2, "1,2,3"],
+    ["sorted", 2, undefined, "1,2,3"],
+    ["compare", 0, 1, "1,2,3"],
+    ["swap", 0, 1, "2,1,3"],
+    ["swap", 0, 1, "1,2,3"],
+    ["sorted", 1, undefined, "1,2,3"],
+    ["sorted", 0, undefined, "1,2,3"],
+  ]) {
+    const { value } = gen.next();
+    assert(value && value.type === type && value.i === i && value.j === j, `예상 이벤트: ${type}(${i}, ${j})`);
+    assert(a.join() === expected, `${type} 이후 배열: [${a}]`);
+  }
+  assert(gen.next().done, "정렬이 끝나지 않음");
+});
+
 test("속도 변환: 1→2, 100→2000 단계/초이며 단조 증가", () => {
   assert(Math.abs(speedToStepsPerSecond(1) - 2) < 1e-9, "최솟값");
   assert(Math.abs(speedToStepsPerSecond(100) - 2000) < 1e-6, "최댓값");
