@@ -21,9 +21,10 @@
   select { background: var(--panel); color: var(--text); border: 1px solid #334155; border-radius: 6px; padding: 6px; }
   .legend { display: flex; gap: 14px; font-size: 0.8rem; color: var(--muted); padding: 0 24px 8px; }
   .legend span::before { content: ""; display: inline-block; width: 10px; height: 10px; margin-right: 5px; border-radius: 2px; background: var(--c); }
-  main { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 12px; padding: 8px 24px 24px; }
+  main { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 12px; padding: 8px 24px 24px; }
   @media (max-width: 1100px) { main { grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); } }
   .panel { background: var(--panel); border-radius: 10px; padding: 12px; display: flex; flex-direction: column; gap: 8px; border: 2px solid transparent; transition: border-color .3s; }
+  .panel:only-child { grid-column: 1 / -1; }
   .panel.finished { border-color: var(--done); }
   .panel h2 { margin: 0; font-size: 1rem; display: flex; justify-content: space-between; align-items: center; }
   .rank { font-size: 0.8rem; background: var(--done); color: #052e16; border-radius: 999px; padding: 2px 8px; visibility: hidden; }
@@ -41,6 +42,11 @@
 <header>
   <h1>정렬 알고리즘 동시 비교</h1>
   <div class="controls">
+    <label>정렬 알고리즘
+      <select id="algorithm">
+        <option value="all">전체 비교</option>
+      </select>
+    </label>
     <label>배열 크기
       <select id="size">
         <option>20</option><option>40</option><option selected>60</option><option>100</option><option>150</option>
@@ -102,7 +108,9 @@ function makeArray(n, pattern) {
 
 function buildPanels() {
   panelsEl.innerHTML = "";
-  runners = ALGORITHMS.map((algo) => {
+  const selected = $("algorithm").value;
+  const algorithms = selected === "all" ? ALGORITHMS : [ALGORITHMS[Number(selected)]];
+  runners = algorithms.map((algo) => {
     const panel = document.createElement("div");
     panel.className = "panel";
     panel.innerHTML = `
@@ -242,11 +250,16 @@ function stop() {
 $("start").addEventListener("click", () => (running ? stop() : start()));
 $("step").addEventListener("click", () => { if (!running) stepAll(); });
 $("shuffle").addEventListener("click", reset);
+$("algorithm").addEventListener("change", () => {
+  buildPanels();
+  reset();
+});
 $("size").addEventListener("change", reset);
 $("pattern").addEventListener("change", reset);
 $("speed").addEventListener("input", updateSpeedLabel);
 window.addEventListener("resize", () => runners.forEach(draw));
 
+ALGORITHMS.forEach((algo, i) => $("algorithm").add(new Option(algo.name, i)));
 buildPanels();
 reset();
 updateSpeedLabel();
