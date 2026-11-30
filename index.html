@@ -34,6 +34,7 @@
   .stats .value { font-variant-numeric: tabular-nums; font-weight: 600; text-align: right; }
   .stats .cmp { color: var(--compare); font-size: 1.1rem; }
   .complexity { font-size: 0.75rem; color: var(--muted); }
+  #speedValue { min-width: 6.5em; font-variant-numeric: tabular-nums; color: var(--text); }
 </style>
 </head>
 <body>
@@ -54,7 +55,8 @@
       </select>
     </label>
     <label>속도
-      <input type="range" id="speed" min="1" max="100" value="50" />
+      <input type="range" id="speed" min="1" max="100" value="50" aria-describedby="speedValue" />
+      <output id="speedValue" for="speed"></output>
     </label>
     <button id="shuffle">새 배열</button>
     <button id="start">시작</button>
@@ -311,6 +313,12 @@ function stepsPerSecond() {
   return 2 * Math.pow(1000, (s - 1) / 99);
 }
 
+function updateSpeedLabel() {
+  const text = `${Math.round(stepsPerSecond()).toLocaleString()} 단계/초`;
+  $("speedValue").textContent = text;
+  $("speed").setAttribute("aria-valuetext", text);
+}
+
 function loop(t) {
   if (!running) return;
   const dt = lastTime ? t - lastTime : 0;
@@ -347,10 +355,12 @@ $("step").addEventListener("click", () => { if (!running) stepAll(); });
 $("shuffle").addEventListener("click", reset);
 $("size").addEventListener("change", reset);
 $("pattern").addEventListener("change", reset);
+$("speed").addEventListener("input", updateSpeedLabel);
 window.addEventListener("resize", () => runners.forEach(draw));
 
 buildPanels();
 reset();
+updateSpeedLabel();
 </script>
 </body>
 </html>
