@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8" />
+<title>정렬 시각화 테스트</title>
+<style>
+  body { font-family: system-ui, "Segoe UI", "Malgun Gothic", sans-serif; margin: 24px; }
+  .pass { color: #15803d; } .fail { color: #b91c1c; font-weight: 600; }
+  pre { white-space: pre-wrap; }
+</style>
+</head>
+<body>
+<h1>정렬 시각화 테스트</h1>
+<p id="summary">실행 중…</p>
+<ul id="results"></ul>
+<script src="sort-core.js"></script>
+<script>
+const results = [];
+function test(name, fn) {
+  try { fn(); results.push({ name, ok: true }); }
+  catch (e) { results.push({ name, ok: false, error: e.message }); }
+}
+function assert(cond, msg) { if (!cond) throw new Error(msg); }
+const isSorted = (a) => a.every((v, i) => i === 0 || a[i - 1] <= v);
+
+// Deterministic PRNG so failures are reproducible.
+function rng(seed) {
+  return () => ((seed = (seed * 1664525 + 1013904223) >>> 0) / 2 ** 32);
+}
+
+function inputs() {
+  const rand = rng(42);
+  const list = [[], [1], [2, 1], [1, 2, 3], [3, 2, 1], [5, 5, 5, 5]];
+  for (let t = 0; t < 100; t++) {
+    const n = 1 + Math.floor(rand() * 150);
+    list.push(Array.from({ length: n }, () => Math.floor(rand() * 30)));
+  }
+  list.push(Array.from({ length: 150 }, (_, i) => 150 - i));
+  return list;
+}
+
+// Mirrors the animation loop: each frame converts elapsed time into steps at the given slider value.
+function simulate(algo, input, sliderValue, frameMs) {
+  const a = input.slice();
+  const gen = algo.run(a);
+  const sps = speedToStepsPerSecond(sliderValue);
+  let accumulator = 1, comparisons = 0, writes = 0, done = false, frames = 0;
+  while (!done) {
+    let steps;
+    ({ steps, accumulator } = stepsForFrame(accumulator, frames++ ? frameMs : 0, sps));
+    while (steps-- > 0 && !done) {
+      let r;
+      do { r = gen.next(); } while (!r.done && r.value.type === "sorted");
+      if (r.done) done = true;
+      else if (r.value.type === "compare") comparisons++;
+      else writes++;
+    }
+  }
+  return { a, comparisons, writes };
+}
+
+for (const algo of ALGORITHMS) {
+  test(`${algo.name}: 다양한 입력을 올바르게 정렬`, () => {
+    for (const input of inputs()) {
+      const a = input.slice();
+      for (const _ of algo.run(a));
+      const expected = input.slice().sort((x, y) => x - y);
+      assert(a.join() === expected.join(), `입력 [${input}] → [${a}]`);
+    }
+  });
+
+  test(`${algo.name}: 속도와 프레임 간격에 관계없이 결과와 통계가 동일`, () => {
+    for (const input of inputs().slice(0, 30)) {
+      const runs = [[1, 16], [50, 16], [100, 16], [100, 33], [100, 1000]]
+        .map(([s, ms]) => simulate(algo, input, s, ms));
+      const base = runs[0];
+      assert(isSorted(base.a) && base.a.length === input.length, `정렬 실패: [${input}]`);
+      for (const r of runs) {
+        assert(r.a.join() === base.a.join(), `결과 불일치: [${input}]`);
+        assert(r.comparisons === base.comparisons && r.writes === base.writes, `통계 불일치: [${input}]`);
+      }
+    }
+  });
+}
+
+test("속도 변환: 1→2, 100→2000 단계/초이며 단조 증가", () => {
+  assert(Math.abs(speedToStepsPerSecond(1) - 2) < 1e-9, "최솟값");
+  assert(Math.abs(speedToStepsPerSecond(100) - 2000) < 1e-6, "최댓값");
+  for (let s = 2; s <= 100; s++) assert(speedToStepsPerSecond(s) > speedToStepsPerSecond(s - 1), `s=${s}`);
+});
+
+test("프레임 계산: 소수 누적분을 이월하고 프레임당 단계 수를 제한", () => {
+  let acc = 0, total = 0, steps;
+  for (let f = 0; f < 4; f++) {
+    ({ steps, accumulator: acc } = stepsForFrame(acc, 250, 2));
+    assert(steps === f % 2, `${f}번째 프레임: ${steps}단계`);
+    total += steps;
+  }
+  assert(total === 2, `2 단계/초로 1초 동안 ${total}단계 실행`);
+  const big = stepsForFrame(0, 10000, 2000);
+  assert(big.steps === MAX_STEPS_PER_FRAME, `상한 초과: ${big.steps}`);
+});
+
+const failed = results.filter((r) => !r.ok);
+document.getElementById("results").innerHTML = results.map((r) =>
+  `<li class="${r.ok ? "pass" : "fail"}">${r.ok ? "✔" : "✘"} ${r.name}${r.ok ? "" : `<pre>${r.error}</pre>`}</li>`).join("");
+document.getElementById("summary").textContent =
+  `${results.length - failed.length}/${results.length} 통과${failed.length ? ` — ${failed.length}개 실패` : ""}`;
+document.title = failed.length ? "FAIL" : "PASS";
+window.testResults = results;
+</script>
+</body>
+</html>
