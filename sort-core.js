@@ -106,7 +106,7 @@ const ALGORITHMS = [
     },
   },
   {
-    name: "힙 정렬", complexity: "O(n log n)",
+    name: "힙 정렬", complexity: "O(n log n)", heap: true,
     *run(a) {
       function* siftDown(root, size) {
         while (2 * root + 1 < size) {
